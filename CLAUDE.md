@@ -80,3 +80,18 @@ In addition to the four guidelines above, this project has hard scope rules from
 - **Read `https://docs.expo.dev/versions/v54.0.0/` before touching Expo APIs.** Versions matter; older docs lie.
 
 When asked to add anything, first ask: does this trace to a line in the plan, or am I being talked out of scope?
+
+---
+
+## Token & context discipline
+
+Context quality degrades around 50% full. Conserve actively, not after the fact:
+
+- Read only the files directly relevant to the task. Do not scan the whole repo.
+- Prefer line-range reads on large files: `Read api/routes.ts lines 40-120` not the whole file.
+- Prefer `grep` over full file reads when searching for symbols, strings, or call sites.
+- Cap bash output at ~20,000 chars. For test runs, pipe to filter before reading:
+  `npx tsc --noEmit 2>&1 | head -50`
+  `npm test 2>&1 | grep -E "FAIL|PASS|ERROR" | head -50`
+- Never re-explain context that is already written in `CLAUDE.md`, `ARCHITECTURE.md`, `TASKS.md`, or `docs/DECISIONS.md`. Read the file instead.
+- Before running `/compact`, invoke `/compact-safe` to record decisions and state into the docs first.
