@@ -22,7 +22,7 @@ export function CharacterScreen({ player, onPickClass }: Props) {
   return (
     <View style={styles.root}>
       <View style={styles.heroWrap}>
-        <HeroSprite classId={player.chosenClass} level={player.level} size={170} />
+        <HeroSprite classId={player.chosenClass} level={player.level} size={170} animated />
       </View>
 
       <Text style={styles.classLabel}>{className}</Text>

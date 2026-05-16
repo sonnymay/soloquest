@@ -1,7 +1,11 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Easing } from 'react-native';
 import Svg, { Circle, Ellipse, Path, Polygon, Rect } from 'react-native-svg';
 import { CLASSES, type ClassId } from '@/game/classes';
 import type { MonsterId } from '@/game/monsters';
+
+const AnimatedEllipse = Animated.createAnimatedComponent(Ellipse);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 type MonsterProps = { id: MonsterId; size?: number };
 
@@ -79,53 +83,151 @@ type HeroProps = {
   classId: ClassId | null;
   level: number;
   size?: number;
+  animated?: boolean;
 };
 
 // Novice + 1st-job sprites. Procedural — no asset files.
-export function HeroSprite({ classId, level, size = 140 }: HeroProps) {
+// When `animated` is true: idle bob, eye blink, and platform-glow pulse run on loop.
+export function HeroSprite({ classId, level, size = 140, animated = false }: HeroProps) {
   const s = size;
   const accent = classId ? CLASSES[classId].accent : '#7A6FE2';
-  const cloth = classId ? '#3A3550' : '#8E7CC3';
+  const cloak = '#3A2F5C';
+  const cloakEdge = '#1F1A38';
+  const tunic = '#E7DCC2';
   const skin = '#F2D6B5';
+  const skinEdge = '#B88A66';
+  const hair = '#2A2238';
+  const boot = '#5A3A22';
+  const pants = '#6F4A2C';
+
+  const bob = useRef(new Animated.Value(0)).current;
+  const lid = useRef(new Animated.Value(1)).current;
+  const glow = useRef(new Animated.Value(0.35)).current;
+
+  useEffect(() => {
+    if (!animated) return;
+
+    const bobLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: -2.2, duration: 1300, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 1300, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    bobLoop.start();
+
+    const glowLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(glow, { toValue: 0.65, duration: 1500, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+        Animated.timing(glow, { toValue: 0.3, duration: 1500, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+      ]),
+    );
+    glowLoop.start();
+
+    let blinkTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleBlink = (): void => {
+      const delay = 3200 + Math.random() * 3200;
+      blinkTimer = setTimeout(() => {
+        Animated.sequence([
+          Animated.timing(lid, { toValue: 0.05, duration: 70, useNativeDriver: false }),
+          Animated.timing(lid, { toValue: 1, duration: 110, useNativeDriver: false }),
+        ]).start(() => scheduleBlink());
+      }, delay);
+    };
+    scheduleBlink();
+
+    return () => {
+      bobLoop.stop();
+      glowLoop.stop();
+      if (blinkTimer) clearTimeout(blinkTimer);
+    };
+  }, [animated, bob, lid, glow]);
+
+  const eyeRy = lid.interpolate({ inputRange: [0, 1], outputRange: [0.4, 2.6] });
 
   return (
-    <Svg width={s} height={s} viewBox="0 0 120 140">
-      {/* Body / cloak */}
-      <Path d="M60 50 L40 100 L40 132 L80 132 L80 100 Z" fill={cloth} stroke="#2A2536" strokeWidth="2.5" />
-      {/* Class accent stripe down the chest */}
-      <Path d="M60 50 L60 132" stroke={accent} strokeWidth="4" />
-      {/* Head */}
-      <Circle cx="60" cy="38" r="20" fill={skin} stroke="#5A4030" strokeWidth="2" />
-      {/* Hair */}
-      <Path d="M40 38 Q40 18 60 18 Q80 18 80 38 L80 32 Q70 26 60 26 Q50 26 40 32 Z" fill="#2F2438" />
-      {/* Eyes */}
-      <Circle cx="53" cy="40" r="2.4" fill="#1F1530" />
-      <Circle cx="67" cy="40" r="2.4" fill="#1F1530" />
-      {/* Class weapon */}
-      {classId === 'swordsman' && (
-        <>
-          <Rect x="86" y="58" width="4" height="50" fill="#C0C9D6" stroke="#3A3F4A" strokeWidth="1.5" />
-          <Rect x="80" y="106" width="16" height="5" fill="#7A4F2A" />
-          <Polygon points="88,52 84,62 92,62" fill="#C0C9D6" stroke="#3A3F4A" strokeWidth="1.5" />
-        </>
-      )}
-      {classId === 'mage' && (
-        <>
-          <Rect x="88" y="48" width="3" height="74" fill="#8A6A40" />
-          <Circle cx="89.5" cy="44" r="8" fill={accent} stroke="#1F2A52" strokeWidth="1.5" />
-          <Circle cx="89.5" cy="44" r="3" fill="#FFFFFF" opacity={0.8} />
-        </>
-      )}
-      {classId === 'archer' && (
-        <>
-          <Path d="M86 60 Q100 80 86 110" stroke="#7A4F2A" strokeWidth="3" fill="none" />
-          <Path d="M86 60 L86 110" stroke="#E0E4EC" strokeWidth="1.2" />
-        </>
-      )}
-      {/* Level pip if 10+ */}
-      {level >= 10 && (
-        <Circle cx="60" cy="18" r="6" fill="#FFD86B" stroke="#A87B14" strokeWidth="1.5" />
-      )}
-    </Svg>
+    <Animated.View style={{ transform: [{ translateY: bob }] }}>
+      <Svg width={s} height={s} viewBox="0 0 120 140">
+        {/* Platform glow at feet (pulses when animated) */}
+        <AnimatedEllipse cx="60" cy="128" rx="26" ry="4" fill={accent} opacity={animated ? glow : 0.35} />
+        {/* Cloak back — visible behind shoulders and as collar behind head */}
+        <Path
+          d="M22 130 L26 70 Q26 52 36 50 L36 60 Q26 64 26 80 L26 130 Z"
+          fill={cloak}
+          stroke={cloakEdge}
+          strokeWidth="1.5"
+        />
+        <Path
+          d="M98 130 L94 70 Q94 52 84 50 L84 60 Q94 64 94 80 L94 130 Z"
+          fill={cloak}
+          stroke={cloakEdge}
+          strokeWidth="1.5"
+        />
+        {/* Cloak collar behind head (low z-order — drawn before head) */}
+        <Path
+          d="M34 56 Q34 38 60 36 Q86 38 86 56 L86 68 L34 68 Z"
+          fill={cloak}
+          stroke={cloakEdge}
+          strokeWidth="1.5"
+        />
+        {/* Tunic — chibi short body */}
+        <Path d="M40 64 Q40 60 60 60 Q80 60 80 64 L82 112 L38 112 Z" fill={tunic} stroke="#A89878" strokeWidth="1.5" />
+        {/* Class accent stripe down chest */}
+        <Path d="M60 62 L60 112" stroke={accent} strokeWidth="3" />
+        {/* Belt */}
+        <Rect x="36" y="94" width="48" height="5" fill={boot} stroke="#3A220E" strokeWidth="1" />
+        <Rect x="57" y="93" width="6" height="7" fill="#C9A24A" stroke="#7A5A1F" strokeWidth="0.8" />
+        {/* Pants peeking below tunic */}
+        <Path d="M42 112 L40 124 L58 124 L60 112 Z" fill={pants} />
+        <Path d="M60 112 L62 124 L80 124 L78 112 Z" fill={pants} />
+        {/* Boots */}
+        <Rect x="38" y="122" width="20" height="7" rx="2" fill={boot} stroke="#3A220E" strokeWidth="1" />
+        <Rect x="62" y="122" width="20" height="7" rx="2" fill={boot} stroke="#3A220E" strokeWidth="1" />
+        {/* Head — chibi big round */}
+        <Circle cx="60" cy="40" r="24" fill={skin} stroke={skinEdge} strokeWidth="1.5" />
+        {/* Hair — messy chibi mop on top of head */}
+        <Path
+          d="M34 42 Q32 14 60 10 Q88 14 86 42 Q84 26 78 20 Q74 32 60 22 Q46 32 42 20 Q36 26 34 42 Z"
+          fill={hair}
+        />
+        {/* Hair tuft sticking up */}
+        <Path d="M54 12 Q60 0 68 10 Q64 16 54 12 Z" fill={hair} />
+        {/* Side hair tufts framing the face */}
+        <Path d="M36 42 Q34 52 38 58 Q42 52 40 42 Z" fill={hair} />
+        <Path d="M84 42 Q86 52 82 58 Q78 52 80 42 Z" fill={hair} />
+        {/* Eyes — blink when animated. cy=44 sits below the hair fringe. */}
+        <AnimatedEllipse cx="50" cy="44" rx="3" ry={animated ? eyeRy : 3} fill="#1F1530" />
+        <AnimatedEllipse cx="70" cy="44" rx="3" ry={animated ? eyeRy : 3} fill="#1F1530" />
+        {/* Eye highlights */}
+        <Circle cx="51" cy="43" r="1" fill="#FFFFFF" />
+        <Circle cx="71" cy="43" r="1" fill="#FFFFFF" />
+        {/* Mouth */}
+        <Path d="M55 53 Q60 56 65 53" stroke="#5A2A22" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+        {/* Class weapon */}
+        {classId === 'swordsman' && (
+          <>
+            <Rect x="88" y="62" width="4" height="44" fill="#C0C9D6" stroke="#3A3F4A" strokeWidth="1.3" />
+            <Rect x="82" y="104" width="16" height="5" fill="#7A4F2A" />
+            <Polygon points="90,56 86,66 94,66" fill="#C0C9D6" stroke="#3A3F4A" strokeWidth="1.3" />
+          </>
+        )}
+        {classId === 'mage' && (
+          <>
+            <Rect x="22" y="56" width="3" height="70" fill="#7A5A30" />
+            <Circle cx="23.5" cy="52" r="8" fill={accent} stroke="#1F2A52" strokeWidth="1.3" />
+            <Circle cx="23.5" cy="52" r="3" fill="#FFFFFF" opacity={0.85} />
+          </>
+        )}
+        {classId === 'archer' && (
+          <>
+            <Path d="M22 66 Q12 90 22 116" stroke="#7A4F2A" strokeWidth="3" fill="none" strokeLinecap="round" />
+            <Path d="M22 66 L22 116" stroke="#E0E4EC" strokeWidth="1.2" />
+          </>
+        )}
+        {/* Level pip if 10+ */}
+        {level >= 10 && (
+          <AnimatedCircle cx="60" cy="14" r="5" fill="#FFD86B" stroke="#A87B14" strokeWidth="1.3" opacity={animated ? glow : 0.9} />
+        )}
+      </Svg>
+    </Animated.View>
   );
 }
